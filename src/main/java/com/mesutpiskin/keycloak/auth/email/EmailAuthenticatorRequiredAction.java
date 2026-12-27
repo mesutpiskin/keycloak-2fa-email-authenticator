@@ -1,7 +1,6 @@
 package com.mesutpiskin.keycloak.auth.email;
 
 import java.lang.reflect.Method;
-import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +35,14 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
     private static final String SETUP_TEMPLATE = "email-authenticator-setup-form.ftl";
     private static final String VERIFY_TEMPLATE = "email-authenticator-setup-verify-form.ftl";
     private static final Logger logger = Logger.getLogger(EmailAuthenticatorRequiredAction.class);
-    private static final String CODE_ATTEMPTS = "emailCodeAttempts";
+
+    // Not the notes of the login step: a code sent for login, possibly to an address
+    // changed since, must not count as proof of the address being enrolled.
+    // Package-private for tests.
+    static final String SETUP_CODE = "emailSetupCode";
+    static final String SETUP_CODE_EXPIRES_AT = "emailSetupCodeExpiresAt";
+    static final String SETUP_RESEND_AVAILABLE_AFTER = "emailSetupCodeResendAvailableAfter";
+    private static final String SETUP_CODE_ATTEMPTS = "emailSetupCodeAttempts";
 
     private enum CodeValidationResult {
         VALID, EXPIRED, INVALID, MISSING
@@ -115,8 +121,9 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
 
         // Handle cancel
         if (formData.containsKey("cancel") || formData.containsKey("cancel-aia")) {
-            if (session.getAuthNote(EmailConstants.CODE) != null) {
-                // OTP was sent — cancel goes back to setup form
+            if (formData.containsKey("cancel") || session.getAuthNote(SETUP_CODE) != null) {
+                // Only the verify form has "cancel" — it goes back to the setup form, also
+                // when the code is already gone (expired, too many attempts, cooldown)
                 resetSetupCode(session);
                 requiredActionChallenge(context);
                 return;
@@ -136,9 +143,7 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
 
         // Handle resend
         if (formData.containsKey("resend")) {
-            Long remainingSeconds = getRemainingCooldownSeconds(session);
-            if (remainingSeconds != null && remainingSeconds > 0L) {
-                challengeVerifyForm(context, "email-authenticator-resend-cooldown", remainingSeconds);
+            if (challengeIfCoolingDown(context)) {
                 return;
             }
             resetSetupCode(session);
@@ -147,7 +152,7 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
         }
 
         // Phase 1: OTP not yet sent — user clicked "Enable Email Authenticator"
-        if (session.getAuthNote(EmailConstants.CODE) == null) {
+        if (session.getAuthNote(SETUP_CODE) == null) {
             if (userMissingEmail(user)) {
                 context.challenge(context.form()
                         .setError("email-authenticator-setup-missing-email")
@@ -174,6 +179,7 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
             case VALID:
                 resetSetupCode(session);
                 EmailOtpEvent.verified(context.getEvent());
+                session.removeAuthNote(SETUP_RESEND_AVAILABLE_AFTER);
                 persistCredentialAndComplete(context, user);
                 break;
             case EXPIRED:
@@ -192,13 +198,7 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
                 int attempts = incrementAttempts(session);
                 if (attempts >= maxAttempts) {
                     resetSetupCode(session);
-                    var form = context.form();
-                    form.setAttribute("maxAttemptsReached", true);
-                    form.setAttribute("codeLength", resolvePositiveInt(configMap, EmailConstants.CODE_LENGTH,
-                            EmailConstants.DEFAULT_LENGTH));
-                    EmailMasking.applyToForm(form, user, configMap);
-                    form.setError(Messages.TOO_MANY_ATTEMPTS);
-                    context.challenge(form.createForm(VERIFY_TEMPLATE));
+                    challengeVerifyForm(context, Messages.TOO_MANY_ATTEMPTS);
                 } else {
                     challengeVerifyForm(context, Messages.INVALID_CODE);
                 }
@@ -216,7 +216,28 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
         return EmailAuthenticatorCredentialModel.TYPE_ID;
     }
 
+    /**
+     * Shows the verification form with a "please wait" message while the resend
+     * cooldown is running.
+     *
+     * @return whether it is running, i.e. no email may be sent now
+     */
+    private boolean challengeIfCoolingDown(RequiredActionContext context) {
+        Long remainingSeconds = getRemainingCooldownSeconds(context.getAuthenticationSession());
+        if (remainingSeconds == null || remainingSeconds <= 0L) {
+            return false;
+        }
+        challengeVerifyForm(context, Messages.RESEND_COOLDOWN, remainingSeconds);
+        return true;
+    }
+
     private void generateAndSendSetupCode(RequiredActionContext context, boolean resend) {
+        // Not only on resend: the code can be gone while the cooldown is still
+        // running, e.g. after a cancel or too many attempts.
+        if (challengeIfCoolingDown(context)) {
+            return;
+        }
+
         AuthenticationSessionModel session = context.getAuthenticationSession();
         UserModel user = context.getUser();
         KeycloakSession keycloakSession = context.getSession();
@@ -269,9 +290,9 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
         }
 
         long now = System.currentTimeMillis();
-        session.setAuthNote(EmailConstants.CODE, code);
-        session.setAuthNote(EmailConstants.CODE_TTL, Long.toString(now + (ttl * 1000L)));
-        session.setAuthNote(EmailConstants.CODE_RESEND_AVAILABLE_AFTER, Long.toString(now + (resendCooldown * 1000L)));
+        session.setAuthNote(SETUP_CODE, OtpHashUtils.hash(code));
+        session.setAuthNote(SETUP_CODE_EXPIRES_AT, Long.toString(now + (ttl * 1000L)));
+        session.setAuthNote(SETUP_RESEND_AVAILABLE_AFTER, Long.toString(now + (resendCooldown * 1000L)));
 
         challengeVerifyForm(context, null);
     }
@@ -369,6 +390,10 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
         int codeLength = resolvePositiveInt(configMap, EmailConstants.CODE_LENGTH, EmailConstants.DEFAULT_LENGTH);
         form.setAttribute("codeLength", codeLength);
         EmailMasking.applyToForm(form, context.getUser(), configMap);
+        if (session.getAuthNote(SETUP_CODE) == null) {
+            // No code to enter until a new one is sent
+            form.setAttribute("maxAttemptsReached", true);
+        }
 
         if (error != null) {
             form.setError(error, errorParams);
@@ -378,15 +403,18 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
         context.challenge(response);
     }
 
+    /**
+     * Drops the current code. The resend cooldown stays: it limits how often an
+     * email is sent, whatever happened to the code.
+     */
     private void resetSetupCode(AuthenticationSessionModel session) {
-        session.removeAuthNote(EmailConstants.CODE);
-        session.removeAuthNote(EmailConstants.CODE_TTL);
-        session.removeAuthNote(EmailConstants.CODE_RESEND_AVAILABLE_AFTER);
-        session.removeAuthNote(CODE_ATTEMPTS);
+        session.removeAuthNote(SETUP_CODE);
+        session.removeAuthNote(SETUP_CODE_EXPIRES_AT);
+        session.removeAuthNote(SETUP_CODE_ATTEMPTS);
     }
 
     private int incrementAttempts(AuthenticationSessionModel session) {
-        String raw = session.getAuthNote(CODE_ATTEMPTS);
+        String raw = session.getAuthNote(SETUP_CODE_ATTEMPTS);
         int attempts = 1;
         if (raw != null) {
             try {
@@ -395,13 +423,13 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
                 // corrupt value, start over
             }
         }
-        session.setAuthNote(CODE_ATTEMPTS, Integer.toString(attempts));
+        session.setAuthNote(SETUP_CODE_ATTEMPTS, Integer.toString(attempts));
         return attempts;
     }
 
     private CodeValidationResult isValidSetupCode(AuthenticationSessionModel session, String submittedCode) {
-        String storedCode = session.getAuthNote(EmailConstants.CODE);
-        String ttlNote = session.getAuthNote(EmailConstants.CODE_TTL);
+        String storedCode = session.getAuthNote(SETUP_CODE);
+        String ttlNote = session.getAuthNote(SETUP_CODE_EXPIRES_AT);
 
         if (storedCode == null || ttlNote == null) {
             return CodeValidationResult.MISSING;
@@ -423,7 +451,7 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
             return CodeValidationResult.EXPIRED;
         }
 
-        if (MessageDigest.isEqual(submittedCode.getBytes(), storedCode.getBytes())) {
+        if (OtpHashUtils.matches(submittedCode, storedCode)) {
             return CodeValidationResult.VALID;
         }
 
@@ -431,7 +459,7 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
     }
 
     private Long getRemainingCooldownSeconds(AuthenticationSessionModel session) {
-        String rawResendAfter = session.getAuthNote(EmailConstants.CODE_RESEND_AVAILABLE_AFTER);
+        String rawResendAfter = session.getAuthNote(SETUP_RESEND_AVAILABLE_AFTER);
         if (rawResendAfter == null) {
             return null;
         }
@@ -441,7 +469,7 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
             return Math.max(0L, (remainingMillis + EmailConstants.MILLIS_ROUNDING_OFFSET) / 1000L);
         } catch (NumberFormatException ex) {
             logger.warnf("Invalid resend availability timestamp '%s'; allowing resend", rawResendAfter);
-            session.removeAuthNote(EmailConstants.CODE_RESEND_AVAILABLE_AFTER);
+            session.removeAuthNote(SETUP_RESEND_AVAILABLE_AFTER);
             return null;
         }
     }
@@ -480,6 +508,7 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
     }
 
     private static final class Messages {
+        static final String RESEND_COOLDOWN = "email-authenticator-resend-cooldown";
         static final String EXPIRED_CODE = "email-authenticator-setup-code-expired";
         static final String INVALID_CODE = "email-authenticator-setup-code-invalid";
         static final String MISSING_CODE = "email-authenticator-setup-code-missing";

@@ -204,6 +204,8 @@ Never enable simulation mode in production — codes are visible in plain text i
 #### Resend cooldown
 Prevents users from spamming the "Resend code" button. The default of `30` seconds is fine for development; increase to `60` in production to reduce email abuse.
 
+The cooldown runs from the last email of the current login or enrollment. It also applies when the code was invalidated by too many wrong attempts, and when a user cancels the enrollment code form and starts again: until it ends, no new code is sent and the form asks the user to wait. It is not shared between separate logins.
+
 #### Max code attempts
 After this many wrong attempts, the current code is invalidated and the user must request a new one. Lower values (e.g. `3`) make brute-forcing harder but may frustrate users who mistype frequently.
 

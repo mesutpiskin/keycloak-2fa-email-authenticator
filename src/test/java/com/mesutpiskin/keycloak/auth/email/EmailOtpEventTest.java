@@ -77,7 +77,8 @@ class EmailOtpEventTest {
     }
 
     private void endCooldown() {
-        notes.put(EmailConstants.CODE_RESEND_AVAILABLE_AFTER, "0");
+        notes.replace(EmailConstants.CODE_RESEND_AVAILABLE_AFTER, "0");
+        notes.replace(EmailAuthenticatorRequiredAction.SETUP_RESEND_AVAILABLE_AFTER, "0");
     }
 
     private static void assertAction(EmailOtpEvent action, EventType type, String error, RecordedEvents.Sent event) {
@@ -293,7 +294,7 @@ class EmailOtpEventTest {
             action.processAction(context);
             submit(EmailConstants.CODE, "wrong");
             action.processAction(context);
-            notes.put(EmailConstants.CODE_TTL, "0");
+            notes.put(EmailAuthenticatorRequiredAction.SETUP_CODE_EXPIRES_AT, "0");
             submit(EmailConstants.CODE, emailedCode);
             action.processAction(context);
 
@@ -306,6 +307,7 @@ class EmailOtpEventTest {
                     events.sent.get(3));
             assertNoCodeIn(events);
 
+            endCooldown();
             formData.clear();
             action.processAction(context);
             submit(EmailConstants.CODE, emailedCode);
