@@ -92,6 +92,14 @@ public abstract class AbstractEmailAuthenticatorForm extends AbstractUsernameFor
      */
     @Override
     protected Response challenge(AuthenticationFlowContext context, String error, String field) {
+        // The code can be gone while the cooldown is still running, e.g. after too many
+        // attempts. Reloading the form or submitting it must not send a new one early.
+        AuthenticationSessionModel session = context.getAuthenticationSession();
+        Long remainingSeconds = getRemainingSeconds(session);
+        if (session.getAuthNote(EmailConstants.CODE) == null && remainingSeconds != null && remainingSeconds > 0L) {
+            return cooldownForm(context, remainingSeconds);
+        }
+
         generateAndSendEmailCode(context, false);
         LoginFormsProvider form = prepareForm(context, null);
         applyFormMessage(form, error, field);
@@ -208,6 +216,7 @@ public abstract class AbstractEmailAuthenticatorForm extends AbstractUsernameFor
         if (isValidCodeContext(context, userModel, formData)) {
             resetEmailCode(context);
             EmailOtpEvent.verified(context.getEvent());
+            context.getAuthenticationSession().removeAuthNote(EmailConstants.CODE_RESEND_AVAILABLE_AFTER);
             // Marked as an "otp" success, as Keycloak's own OTP form does. Wrong codes
             // are reported under "otp" (see isValidCodeContext), and from 26.6 on that
             // also feeds the realm's secondary-factor counter, which only a login that
@@ -223,9 +232,7 @@ public abstract class AbstractEmailAuthenticatorForm extends AbstractUsernameFor
             AuthenticationSessionModel session = context.getAuthenticationSession();
             Long remainingSeconds = getRemainingSeconds(session);
             if (remainingSeconds != null && remainingSeconds > 0L) {
-                LoginFormsProvider form = prepareForm(context, remainingSeconds);
-                applyFormMessage(form, "email-authenticator-resend-cooldown", null, remainingSeconds);
-                context.challenge(form.createForm("email-code-form.ftl"));
+                context.challenge(cooldownForm(context, remainingSeconds));
                 return true;
             }
 
@@ -336,6 +343,16 @@ public abstract class AbstractEmailAuthenticatorForm extends AbstractUsernameFor
         return false;
     }
 
+    private Response cooldownForm(AuthenticationFlowContext context, Long remainingSeconds) {
+        LoginFormsProvider form = prepareForm(context, remainingSeconds);
+        if (context.getAuthenticationSession().getAuthNote(EmailConstants.CODE) == null) {
+            // No code to enter until a new one is sent
+            form.setAttribute("maxAttemptsReached", true);
+        }
+        applyFormMessage(form, "email-authenticator-resend-cooldown", null, remainingSeconds);
+        return form.createForm("email-code-form.ftl");
+    }
+
     private LoginFormsProvider prepareForm(AuthenticationFlowContext context, Long remainingSeconds) {
         AuthenticationSessionModel session = context.getAuthenticationSession();
         LoginFormsProvider form = context.form().setExecution(context.getExecution().getId());
@@ -389,11 +406,15 @@ public abstract class AbstractEmailAuthenticatorForm extends AbstractUsernameFor
         return Messages.INVALID_ACCESS_CODE;
     }
 
+    /**
+     * Drops the current code. The resend cooldown stays: it limits how often an
+     * email is sent, whatever happened to the code. Only cancel ends it, because
+     * Keycloak's {@code resetFlow()} clears the notes of the whole login.
+     */
     private void resetEmailCode(AuthenticationFlowContext context) {
         AuthenticationSessionModel session = context.getAuthenticationSession();
         session.removeAuthNote(EmailConstants.CODE);
         session.removeAuthNote(EmailConstants.CODE_TTL);
-        session.removeAuthNote(EmailConstants.CODE_RESEND_AVAILABLE_AFTER);
         session.removeAuthNote(CODE_ATTEMPTS);
     }
 
