@@ -38,6 +38,15 @@
 - AWS_SES: Access Key ID + Secret Access Key + region (e.g. us-east-1) + verified from-email
 - MAILGUN: Private API key (starts with key-) + sending domain + from-email + region (US or EU)
 
+## Audit Events
+
+- Email OTP actions are recorded in Keycloak user events; the detail email_otp_event names the action
+- EMAIL_OTP_SENT, EMAIL_OTP_RESENT: type SEND_VERIFY_EMAIL
+- EMAIL_OTP_SEND_ERROR: type SEND_VERIFY_EMAIL_ERROR
+- EMAIL_OTP_INVALID, EMAIL_OTP_EXPIRED: type LOGIN_ERROR (enrollment: CUSTOM_REQUIRED_ACTION_ERROR)
+- EMAIL_OTP_VERIFIED: detail on the LOGIN event (enrollment: CUSTOM_REQUIRED_ACTION)
+- The detail code_id correlates the events of one login. The OTP itself is never recorded.
+
 ## Source Layout
 
 - src/main/java/                                        — authenticator SPI implementation
@@ -50,6 +59,7 @@
 - Get Started: https://mesutpiskin.github.io/keycloak-2fa-email-authenticator/get-started
 - Authentication flow: https://mesutpiskin.github.io/keycloak-2fa-email-authenticator/configuration/authentication-flow
 - Email providers: https://mesutpiskin.github.io/keycloak-2fa-email-authenticator/configuration/email-providers
+- Audit events: https://mesutpiskin.github.io/keycloak-2fa-email-authenticator/configuration/audit-events
 - Troubleshooting: https://mesutpiskin.github.io/keycloak-2fa-email-authenticator/troubleshooting
 - GitHub: https://github.com/mesutpiskin/keycloak-2fa-email-authenticator
 - Maven Central: https://central.sonatype.com/artifact/io.github.mesutpiskin/keycloak-2fa-email-authenticator

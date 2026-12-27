@@ -19,6 +19,7 @@ const sidebars: SidebarsConfig = {
         "configuration/authentication-flow",
         "configuration/email-providers",
         "configuration/template-customization",
+        "configuration/audit-events",
       ],
     },
     "local-testing",
