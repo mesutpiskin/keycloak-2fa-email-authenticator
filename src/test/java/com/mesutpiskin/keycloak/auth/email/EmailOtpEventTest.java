@@ -1,5 +1,7 @@
 package com.mesutpiskin.keycloak.auth.email;
 
+import com.mesutpiskin.keycloak.auth.email.model.EmailMessage;
+import com.mesutpiskin.keycloak.auth.email.service.impl.SenderyEmailSender;
 import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.BeforeEach;
@@ -131,6 +133,26 @@ class EmailOtpEventTest {
                     events.sent.get(0).details());
             assertTrue(events.currentDetails.isEmpty());
             assertNoCodeIn(events);
+        }
+
+        @Test
+        @DisplayName("A Sendery rejection falls back to SMTP with the same code")
+        void senderyFallback() throws EmailException {
+            config.put(EmailConstants.EMAIL_PROVIDER_TYPE, "SENDERY");
+            config.put(EmailConstants.SENDERY_API_KEY, "test-key");
+            config.put(EmailConstants.SENDERY_TEMPLATE_KEY, "login-code");
+            config.put(EmailConstants.ENABLE_FALLBACK, "true");
+            try (var providers = mockConstruction(SenderyEmailSender.class, (sender, construction) ->
+                    doThrow(new EmailException("Sendery API returned HTTP 422")).when(sender).sendEmail(any()))) {
+                authenticator.authenticate(context);
+
+                assertEquals(1, providers.constructed().size());
+                verify(providers.constructed().getFirst()).sendEmail(argThat((EmailMessage message) ->
+                        emailedCode.equals(message.getTemplateData().get("code"))));
+                assertEquals(1, events.sent.size());
+                assertEquals("KEYCLOAK", events.sent.getFirst().details().get(EmailOtpEvent.PROVIDER_DETAIL));
+                assertNoCodeIn(events);
+            }
         }
 
         @Test

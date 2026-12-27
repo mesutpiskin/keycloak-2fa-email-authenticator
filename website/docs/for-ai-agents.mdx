@@ -39,8 +39,8 @@ Copy the block below and paste it at the start of your conversation to give your
 ## Project Context: Keycloak 2FA Email Authenticator
 
 This is a Keycloak SPI plugin that adds email-based OTP as a second authentication
-factor. It integrates with Keycloak's authentication flow system and supports four
-email providers: Keycloak SMTP (default), SendGrid, AWS SES, and Mailgun.
+factor. It integrates with Keycloak's authentication flow system and supports five
+email providers: Keycloak SMTP (default), SendGrid, AWS SES, Mailgun, and Sendery.
 
 ### Installation (fastest path — no build required)
 1. Download the JAR from Maven Central:
@@ -59,7 +59,7 @@ email providers: Keycloak SMTP (default), SendGrid, AWS SES, and Mailgun.
 - Bind the new flow as the Browser flow
 
 ### Key authenticator settings (click ⚙️ on the Email OTP row)
-- Email Provider:                    KEYCLOAK | SENDGRID | AWS_SES | MAILGUN
+- Email Provider:                    KEYCLOAK | SENDGRID | AWS_SES | MAILGUN | SENDERY
 - Code length:                       6 (digits)
 - Time-to-live:                      300 (seconds)
 - Simulation mode:                   false — set true in dev to log codes instead of sending emails
@@ -71,6 +71,7 @@ email providers: Keycloak SMTP (default), SendGrid, AWS SES, and Mailgun.
 - SendGrid:  API key (starts with SG.) + verified from-email
 - AWS SES:   Access Key ID + Secret Access Key + region + verified from-email
 - Mailgun:   Private API key (starts with key-) + sending domain + region (US or EU)
+- Sendery:   Project API key + published template key (Verification code block, variable "code")
 
 ### Source layout
 - src/main/java/                                          → authenticator SPI implementation

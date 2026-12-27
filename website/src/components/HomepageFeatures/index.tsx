@@ -15,8 +15,8 @@ const features: FeatureItem[] = [
     description: (
       <>
         Send OTP codes via <strong>Keycloak SMTP</strong>,{" "}
-        <strong>SendGrid</strong>, <strong>AWS SES</strong>, or{" "}
-        <strong>Mailgun</strong> — choose per authentication flow with automatic
+        <strong>SendGrid</strong>, <strong>AWS SES</strong>, <strong>Mailgun</strong>, or{" "}
+        <strong>Sendery</strong> — choose per authentication flow with automatic
         fallback support.
       </>
     ),

@@ -69,6 +69,22 @@ class EmailAuthenticatorFormFactoriesTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("allFactories")
+    @DisplayName("Sendery is optional, masks its API key and uses the template language by default")
+    void senderySettings(AbstractEmailAuthenticatorFormFactory factory) {
+        var settings = factory.getConfigProperties().stream()
+                .collect(Collectors.toMap(ProviderConfigProperty::getName, property -> property));
+        var provider = settings.get(EmailConstants.EMAIL_PROVIDER_TYPE);
+        assertTrue(provider.getOptions().contains("SENDERY"));
+        assertEquals("KEYCLOAK", provider.getDefaultValue());
+        var key = settings.get(EmailConstants.SENDERY_API_KEY);
+        assertEquals(ProviderConfigProperty.PASSWORD, key.getType());
+        assertTrue(key.isSecret());
+        assertEquals(ProviderConfigProperty.STRING_TYPE, settings.get(EmailConstants.SENDERY_TEMPLATE_KEY).getType());
+        assertEquals("false", settings.get(EmailConstants.SENDERY_USE_USER_LOCALE).getDefaultValue());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("allFactories")
     @DisplayName("Reference category is never null (Keycloak calls equals() on it)")
     void testReferenceCategoryNotNull(AbstractEmailAuthenticatorFormFactory factory) {
         assertNotNull(factory.getReferenceCategory());

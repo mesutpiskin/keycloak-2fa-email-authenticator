@@ -44,7 +44,7 @@ function HeroBanner(): ReactNode {
 
 export default function Home(): ReactNode {
   return (
-    <Layout description="Email-based OTP two-factor authentication provider for Keycloak. Supports SMTP, SendGrid, AWS SES, and Mailgun.">
+    <Layout description="Email-based OTP two-factor authentication provider for Keycloak. Supports SMTP, SendGrid, AWS SES, Mailgun, and Sendery.">
       <HeroBanner />
       <main>
         <HomepageFeatures />

@@ -6,7 +6,7 @@ description: Overview, features, and prerequisites for Keycloak 2FA Email Authen
 
 # Keycloak 2FA Email Authenticator
 
-A professional Keycloak Authentication Provider implementation for two-factor authentication (2FA) using One-Time Passwords (OTP) delivered via email. Supports multiple email providers: Keycloak SMTP, SendGrid, AWS SES, and Mailgun.
+A professional Keycloak Authentication Provider implementation for two-factor authentication (2FA) using One-Time Passwords (OTP) delivered via email. Supports multiple email providers: Keycloak SMTP, SendGrid, AWS SES, Mailgun, and Sendery.
 
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.mesutpiskin/keycloak-2fa-email-authenticator.svg)](https://central.sonatype.com/artifact/io.github.mesutpiskin/keycloak-2fa-email-authenticator)
 [![Java Version](https://img.shields.io/badge/Java-21-orange.svg)](https://adoptium.net/)
@@ -29,11 +29,12 @@ This Keycloak extension enables email-based two-factor authentication by sending
 | Feature                                                            | Status |
 | ------------------------------------------------------------------ | ------ |
 | Email-based OTP authentication                                     | ✅     |
-| Multiple email provider support (SMTP, SendGrid, AWS SES, Mailgun) | ✅     |
+| Multiple providers (SMTP, SendGrid, AWS SES, Mailgun, Sendery)     | ✅     |
 | Automatic fallback to Keycloak SMTP                                | ✅     |
 | SendGrid API key authentication                                    | ✅     |
 | AWS SES with IAM credentials and region support                    | ✅     |
 | Mailgun REST API with US/EU region support                         | ✅     |
+| Sendery hosted templates with optional locale selection           | ✅     |
 | Customizable email HTML templates                                  | ✅     |
 | Conditional authentication flows                                   | ✅     |
 | Multi-stage Docker build                                           | ✅     |
@@ -46,7 +47,7 @@ Once installed and configured, the authenticator adds a second step to Keycloak'
 
 1. **User submits username + password** — standard Keycloak first factor
 2. **OTP code is generated** — a time-limited numeric code is created server-side
-3. **Email is sent** — the code is delivered via your chosen provider (SMTP, SendGrid, AWS SES, or Mailgun)
+3. **Email is sent** — the code is delivered via your chosen provider (SMTP, SendGrid, AWS SES, Mailgun, or Sendery)
 4. **User enters the code** — a verification form appears in the browser
 5. **Code is validated** — on success, the session is established; on failure, the user can retry or request a new code
 
@@ -59,7 +60,7 @@ sequenceDiagram
     U->>KC: Username + password
     KC->>KC: Validate credentials
     KC->>KC: Generate OTP code
-    KC->>E: Send email (SMTP / SendGrid / SES / Mailgun)
+    KC->>E: Send email (SMTP / SendGrid / SES / Mailgun / Sendery)
     E->>U: Email with OTP code
     U->>KC: Enter OTP code
     KC->>KC: Validate code

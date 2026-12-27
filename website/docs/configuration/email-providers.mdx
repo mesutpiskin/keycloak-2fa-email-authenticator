@@ -1,12 +1,12 @@
 ---
 title: Email Providers
 sidebar_position: 2
-description: Configure Keycloak SMTP, SendGrid, AWS SES, or Mailgun as the OTP email provider
+description: Configure Keycloak SMTP, SendGrid, AWS SES, Mailgun, or Sendery as the OTP email provider
 ---
 
 # Email Providers
 
-The authenticator supports four email providers. You choose one per authentication flow and can enable automatic fallback to Keycloak SMTP.
+Choose one email provider per authentication flow. You can enable automatic fallback to Keycloak SMTP.
 
 ## Supported Providers
 
@@ -16,6 +16,7 @@ The authenticator supports four email providers. You choose one per authenticati
 | **SendGrid**                | SendGrid cloud email service         | API key + verified sender           |
 | **AWS SES**                 | Amazon Simple Email Service          | IAM credentials + verified identity |
 | **Mailgun**                 | Mailgun email delivery               | API key + sending domain            |
+| **Sendery**                 | Published email template             | Project API key + template key      |
 
 ## Configure Provider
 
@@ -98,15 +99,37 @@ Enable Fallback to Keycloak SMTP: true  (recommended)
    - Account at `app.eu.mailgun.com` → **EU**
 
   </TabItem>
+  <TabItem value="sendery" label="Sendery">
+
+### Sendery Setup
+
+Keycloak generates and verifies the code. You can change the subject, design and translations in Sendery without redeploying a Keycloak theme.
+
+1. In Sendery, configure your sender and enable live sending for the project.
+2. Create a template for direct API sending. Add a **Verification code** block and set **Verification code variable** to `code`. You can also use `{{ username }}` and `{{ ttl }}` (the code lifetime in seconds).
+3. Publish the template. Copy its key and create a live API key in the same project.
+4. In Keycloak, select `SENDERY` as the **Email Provider** and save these settings.
+
+| Setting | Configuration key | Value |
+|---------|-------------------|-------|
+| Sendery API Key | `senderyApiKey` | Project API key |
+| Sendery Template Key | `senderyTemplateKey` | Published template key, e.g. `login-code` |
+| Use Keycloak Locale for Sendery | `senderyUseUserLocale` | Off by default. Enable to request the user's Keycloak locale. |
+
+Sendery uses the template's default language unless you enable locale selection. Publish each exact language tag that Keycloak can request, such as `fr-CA`. A missing translation returns HTTP 422.
+
+:::caution Protect verification codes
+Keep the code in the **Verification code** block. Sendery excludes this block from saved live emails. Turn off **Store in email history** on other sensitive blocks. Sandbox previews include the full code for 24 hours and do not send email. Use test accounts only in Sandbox.
+:::
+
+[Sendery's API](https://sendery.co/en/docs/send-email) returns HTTP 202 when it queues the message. Check **Email History** for later delivery failures or use the **Message ID** from the email details to [check delivery status](https://sendery.co/en/docs/get-email) with `GET /api/v1/emails/{id}`.
+
+  </TabItem>
 </Tabs>
 
 ## Fallback Mechanism
 
-When **Enable Fallback to Keycloak SMTP** is on:
-
-- If the primary provider fails, the system automatically retries via Keycloak's realm SMTP
-- Ensures delivery even when a 3rd-party service is temporarily unavailable
-- Fallback events are logged for monitoring
+When **Enable Fallback to Keycloak SMTP** is on, a provider rejection or network error during the send attempt triggers a retry through realm SMTP. Keycloak logs the fallback. A later bounce after the provider accepts the email cannot trigger a retry.
 
 :::tip Best practice
 Always enable fallback in production. Configure realm SMTP as the safety net regardless of which primary provider you use.
@@ -137,7 +160,7 @@ If codes appear in the logs, Keycloak is running correctly — the problem is wi
 **3. Check Keycloak logs for provider errors**
 
 ```bash
-docker logs keycloak 2>&1 | grep -i "email\|provider\|sendgrid\|ses\|mailgun"
+docker logs keycloak 2>&1 | grep -i "email\|provider\|sendgrid\|ses\|mailgun\|sendery"
 ```
 
 ---
@@ -172,6 +195,16 @@ docker logs keycloak 2>&1 | grep -i "email\|provider\|sendgrid\|ses\|mailgun"
 | `Domain not found` | Wrong domain | Check **Sending → Domains** for the exact domain string |
 | Emails bounce | Domain not verified | Complete DNS verification (MX, TXT, CNAME records) |
 | No delivery, no error | Wrong region | Match region to your account: `app.mailgun.com` → US, `app.eu.mailgun.com` → EU |
+
+  </TabItem>
+  <TabItem value="sendery" label="Sendery">
+
+| Symptom | Likely cause | Fix |
+|---------|-------------|-----|
+| HTTP 401 | Invalid or revoked API key | Check the project's API key |
+| HTTP 409 | Template used by a published workflow | Choose a template available for direct API sending |
+| HTTP 422 | Unknown template key or unpublished language | Check the template key and publish the requested language |
+| Queued but no email arrives | Sandbox mode or a later delivery issue | Check the status in **Email History** and confirm both the project and key allow live sending |
 
   </TabItem>
   <TabItem value="smtp" label="Keycloak SMTP">

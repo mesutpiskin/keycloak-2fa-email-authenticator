@@ -38,7 +38,7 @@ Every event has Keycloak's usual fields: time, realm, client, user and IP addres
 | Detail | Content |
 | --- | --- |
 | `email` | The address the code was sent to |
-| `email_otp_provider` | `KEYCLOAK`, `SENDGRID`, `AWS_SES` or `MAILGUN`. For sent emails, the provider that sent it: `KEYCLOAK` if the SMTP fallback was used. For errors, the configured provider |
+| `email_otp_provider` | `KEYCLOAK`, `SENDGRID`, `AWS_SES`, `MAILGUN` or `SENDERY`. For sent emails, the provider that sent it: `KEYCLOAK` if the SMTP fallback was used. For errors, the configured provider |
 
 The code itself is never recorded. The reason for a failed email is only in the server log.
 

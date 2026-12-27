@@ -83,7 +83,7 @@ public final class EmailConstants {
 
 	/**
 	 * Configuration key for selecting the email provider type.
-	 * Valid values: KEYCLOAK, SENDGRID, AWS_SES, MAILGUN
+	 * Valid values: KEYCLOAK, SENDGRID, AWS_SES, MAILGUN, SENDERY
 	 */
 	public static final String EMAIL_PROVIDER_TYPE = "emailProviderType";
 
@@ -189,6 +189,14 @@ public final class EmailConstants {
 	 */
 	public static final String DEFAULT_MAILGUN_REGION = "US";
 
+	/** Project API key for the Sendery email provider. */
+	public static final String SENDERY_API_KEY = "senderyApiKey";
+
+	/** Key of the published Sendery template for verification codes. */
+	public static final String SENDERY_TEMPLATE_KEY = "senderyTemplateKey";
+
+	/** Request the user's Keycloak locale instead of the template's default language. */
+	public static final String SENDERY_USE_USER_LOCALE = "senderyUseUserLocale";
 
 	/**
 	 * Configuration key for showing a masked version of the user's email address
