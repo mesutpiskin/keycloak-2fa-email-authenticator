@@ -11,7 +11,7 @@ import org.keycloak.authentication.AuthenticationFlowError;
 import org.keycloak.authentication.AuthenticationFlowException;
 import org.keycloak.authentication.CredentialValidator;
 import org.keycloak.common.ClientConnection;
-import org.keycloak.events.EventBuilder;
+import org.keycloak.events.EventType;
 import org.keycloak.forms.login.LoginFormsProvider;
 import org.keycloak.http.HttpRequest;
 import org.keycloak.models.AuthenticationExecutionModel;
@@ -259,9 +259,8 @@ class EmailAuthenticatorFormTest {
             when(session.getAuthNote(EmailConstants.CODE_RESEND_AVAILABLE_AFTER)).thenReturn(null);
             when(session.getAuthNote("emailCodeAttempts")).thenReturn(null);
 
-            EventBuilder event = mock(EventBuilder.class);
-            when(context.getEvent()).thenReturn(event);
-            when(event.user(any(UserModel.class))).thenReturn(event);
+            RecordedEvents events = new RecordedEvents(EventType.LOGIN);
+            when(context.getEvent()).thenReturn(events.current);
 
             AuthenticationExecutionModel execution = mock(AuthenticationExecutionModel.class);
             when(context.getExecution()).thenReturn(execution);

@@ -4,7 +4,6 @@ import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.authentication.AuthenticationFlowError;
 import org.keycloak.authentication.AuthenticationFlowException;
 import org.keycloak.email.EmailException;
-import org.keycloak.events.Errors;
 import org.keycloak.forms.login.LoginFormsProvider;
 import org.keycloak.models.AuthenticatorConfigModel;
 import org.keycloak.models.KeycloakSession;
@@ -93,7 +92,7 @@ public abstract class AbstractEmailAuthenticatorForm extends AbstractUsernameFor
      */
     @Override
     protected Response challenge(AuthenticationFlowContext context, String error, String field) {
-        generateAndSendEmailCode(context);
+        generateAndSendEmailCode(context, false);
         LoginFormsProvider form = prepareForm(context, null);
         applyFormMessage(form, error, field);
         return form.createForm("email-code-form.ftl");
@@ -115,8 +114,9 @@ public abstract class AbstractEmailAuthenticatorForm extends AbstractUsernameFor
      * </p>
      *
      * @param context the authentication flow context
+     * @param resend  whether the user asked for a new code
      */
-    private void generateAndSendEmailCode(AuthenticationFlowContext context) {
+    private void generateAndSendEmailCode(AuthenticationFlowContext context, boolean resend) {
         AuthenticatorConfigModel config = context.getAuthenticatorConfig();
         AuthenticationSessionModel session = context.getAuthenticationSession();
 
@@ -139,7 +139,7 @@ public abstract class AbstractEmailAuthenticatorForm extends AbstractUsernameFor
             logger.infof("***** SIMULATION MODE ***** Email code send to %s for user %s is: %s",
                     context.getUser().getEmail(), context.getUser().getUsername(), code);
         } else {
-            sendEmailWithCode(context, code, ttl);
+            sendEmailWithCode(context, code, ttl, resend);
         }
 
         session.setAuthNote(EmailConstants.CODE, OtpHashUtils.hash(code));
@@ -207,6 +207,7 @@ public abstract class AbstractEmailAuthenticatorForm extends AbstractUsernameFor
 
         if (isValidCodeContext(context, userModel, formData)) {
             resetEmailCode(context);
+            EmailOtpEvent.verified(context.getEvent());
             // Marked as an "otp" success, as Keycloak's own OTP form does. Wrong codes
             // are reported under "otp" (see isValidCodeContext), and from 26.6 on that
             // also feeds the realm's secondary-factor counter, which only a login that
@@ -229,6 +230,7 @@ public abstract class AbstractEmailAuthenticatorForm extends AbstractUsernameFor
             }
 
             resetEmailCode(context);
+            generateAndSendEmailCode(context, true);
             context.challenge(challenge(context, null));
             return true;
         }
@@ -267,7 +269,7 @@ public abstract class AbstractEmailAuthenticatorForm extends AbstractUsernameFor
             MultivaluedMap<String, String> formData) {
         CodeContext codeContext = buildCodeContext(context.getAuthenticationSession(), formData);
         if (codeContext.storedCode() == null || codeContext.expiresAt() == null) {
-            context.getEvent().user(user).error(Errors.INVALID_USER_CREDENTIALS);
+            EmailOtpEvent.invalid(context.getEvent(), context.getAuthenticationSession(), user);
             Response challengeResponse = challenge(context, Messages.INVALID_ACCESS_CODE, EmailConstants.CODE);
             context.failureChallenge(AuthenticationFlowError.INVALID_CREDENTIALS, challengeResponse);
             return false;
@@ -279,7 +281,7 @@ public abstract class AbstractEmailAuthenticatorForm extends AbstractUsernameFor
         }
 
         if (codeContext.expiresAt() < System.currentTimeMillis()) {
-            context.getEvent().user(user).error(Errors.EXPIRED_CODE);
+            EmailOtpEvent.expired(context.getEvent(), context.getAuthenticationSession(), user);
             Response challengeResponse = challenge(context, Messages.EXPIRED_ACTION_TOKEN_SESSION_EXISTS,
                     EmailConstants.CODE);
             context.failureChallenge(AuthenticationFlowError.EXPIRED_CODE, challengeResponse);
@@ -290,7 +292,7 @@ public abstract class AbstractEmailAuthenticatorForm extends AbstractUsernameFor
             return true;
         }
 
-        context.getEvent().user(user).error(Errors.INVALID_USER_CREDENTIALS);
+        EmailOtpEvent.invalid(context.getEvent(), context.getAuthenticationSession(), user);
 
         // The per-code attempt limit applies whether or not the realm has brute
         // force protection enabled. It used to be skipped when protection was on,
@@ -459,7 +461,7 @@ public abstract class AbstractEmailAuthenticatorForm extends AbstractUsernameFor
         return email != null && !email.isBlank();
     }
 
-    private void sendEmailWithCode(AuthenticationFlowContext context, String code, int ttl) {
+    private void sendEmailWithCode(AuthenticationFlowContext context, String code, int ttl, boolean resend) {
         KeycloakSession session = context.getSession();
         RealmModel realm = context.getRealm();
         UserModel user = context.getUser();
@@ -498,43 +500,53 @@ public abstract class AbstractEmailAuthenticatorForm extends AbstractUsernameFor
         com.mesutpiskin.keycloak.auth.email.model.EmailProviderType providerType = com.mesutpiskin.keycloak.auth.email.model.EmailProviderType
                 .fromString(providerTypeStr);
 
+        com.mesutpiskin.keycloak.auth.email.model.EmailProviderType usedProvider;
         try {
-            // Create email sender based on configuration
-            com.mesutpiskin.keycloak.auth.email.service.EmailSender emailSender = com.mesutpiskin.keycloak.auth.email.service.EmailSenderFactory
-                    .createEmailSender(
-                            providerType,
-                            configMap,
-                            session,
-                            realm,
-                            user);
+            usedProvider = deliver(message, providerType, configMap, session, realm, user);
+        } catch (EmailException e) {
+            logger.errorf(e, "Failed to send access code email. realm=%s user=%s",
+                    realm.getId(), user.getUsername());
+            EmailOtpEvent.sendFailed(context.getEvent(), context.getAuthenticationSession(), user, providerType);
+            return;
+        } catch (RuntimeException e) {
+            // e.g. a provider with missing settings: still fails the login, but leaves a trace
+            EmailOtpEvent.sendFailed(context.getEvent(), context.getAuthenticationSession(), user, providerType);
+            throw e;
+        }
+        EmailOtpEvent.sent(context.getEvent(), context.getAuthenticationSession(), user, usedProvider, resend);
+    }
 
-            // Send email
+    /**
+     * Sends {@code message} through the configured provider, or through Keycloak
+     * SMTP when that fails and the fallback is enabled.
+     *
+     * @return the provider that accepted the email
+     */
+    private com.mesutpiskin.keycloak.auth.email.model.EmailProviderType deliver(
+            com.mesutpiskin.keycloak.auth.email.model.EmailMessage message,
+            com.mesutpiskin.keycloak.auth.email.model.EmailProviderType providerType,
+            Map<String, String> configMap, KeycloakSession session, RealmModel realm, UserModel user)
+            throws EmailException {
+        try {
+            com.mesutpiskin.keycloak.auth.email.service.EmailSender emailSender = com.mesutpiskin.keycloak.auth.email.service.EmailSenderFactory
+                    .createEmailSender(providerType, configMap, session, realm, user);
             emailSender.sendEmail(message);
             logger.infof("Email sent successfully via %s to %s",
                     emailSender.getProviderName(), user.getEmail());
-
+            return providerType;
         } catch (EmailException e) {
-            // Fallback to Keycloak SMTP if enabled
             boolean fallbackEnabled = com.mesutpiskin.keycloak.auth.email.service.EmailSenderFactory
                     .isFallbackEnabled(configMap);
-
-            if (fallbackEnabled
-                    && providerType != com.mesutpiskin.keycloak.auth.email.model.EmailProviderType.KEYCLOAK) {
-                logger.warnf(e, "Primary email provider (%s) failed, falling back to Keycloak SMTP",
-                        providerType.getDisplayName());
-                try {
-                    com.mesutpiskin.keycloak.auth.email.service.EmailSender fallbackSender = new com.mesutpiskin.keycloak.auth.email.service.impl.KeycloakEmailSender(
-                            session, realm, user);
-                    fallbackSender.sendEmail(message);
-                    logger.infof("Email sent successfully via fallback Keycloak SMTP to %s", user.getEmail());
-                } catch (EmailException fallbackEx) {
-                    logger.errorf(fallbackEx, "Fallback email provider also failed. realm=%s user=%s",
-                            realm.getId(), user.getUsername());
-                }
-            } else {
-                logger.errorf(e, "Failed to send access code email. realm=%s user=%s",
-                        realm.getId(), user.getUsername());
+            if (!fallbackEnabled
+                    || providerType == com.mesutpiskin.keycloak.auth.email.model.EmailProviderType.KEYCLOAK) {
+                throw e;
             }
+            logger.warnf(e, "Primary email provider (%s) failed, falling back to Keycloak SMTP",
+                    providerType.getDisplayName());
+            new com.mesutpiskin.keycloak.auth.email.service.impl.KeycloakEmailSender(session, realm, user)
+                    .sendEmail(message);
+            logger.infof("Email sent successfully via fallback Keycloak SMTP to %s", user.getEmail());
+            return com.mesutpiskin.keycloak.auth.email.model.EmailProviderType.KEYCLOAK;
         }
     }
 }

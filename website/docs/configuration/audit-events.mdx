@@ -1,0 +1,59 @@
+---
+title: Audit Events
+sidebar_position: 4
+description: Trace sent, resent, wrong and expired email codes in Keycloak's user events
+---
+
+# Audit Events
+
+The extension records what happens to each email code in Keycloak's own user events. They appear in the Admin Console under **Events → User events**, in the Admin REST API, and in every configured event listener and event store.
+
+This lets you answer questions such as "who requested this code, when, and from which IP address?", including for logins that were abandoned at the code form.
+
+## Events
+
+Keycloak has a fixed list of event types, and extensions cannot add their own. Each action is therefore recorded on one of Keycloak's types, and the detail **`email_otp_event`** says what happened:
+
+| `email_otp_event` | Meaning | Event type at login | Event type at enrollment |
+| --- | --- | --- | --- |
+| `EMAIL_OTP_SENT` | The email provider accepted the email | `SEND_VERIFY_EMAIL` | `SEND_VERIFY_EMAIL` |
+| `EMAIL_OTP_RESENT` | Same, after the user asked for a new code | `SEND_VERIFY_EMAIL` | `SEND_VERIFY_EMAIL` |
+| `EMAIL_OTP_SEND_ERROR` | The email could not be sent | `SEND_VERIFY_EMAIL_ERROR` | `SEND_VERIFY_EMAIL_ERROR` |
+| `EMAIL_OTP_INVALID` | Wrong code | `LOGIN_ERROR` | `CUSTOM_REQUIRED_ACTION_ERROR` |
+| `EMAIL_OTP_EXPIRED` | Code submitted after its time-to-live | `LOGIN_ERROR` | `CUSTOM_REQUIRED_ACTION_ERROR` |
+| `EMAIL_OTP_VERIFIED` | Correct code | `LOGIN` | `CUSTOM_REQUIRED_ACTION` |
+
+In flows other than login, such as **Reset credentials**, a wrong or expired code is recorded on the error type of that flow.
+
+Keycloak also uses `SEND_VERIFY_EMAIL` for its own "verify your email" messages. Those have no `email_otp_event` detail.
+
+:::note
+`EMAIL_OTP_VERIFIED` is not a separate event. It is a detail on the event Keycloak sends when the step completes. If the user still has other steps to do after the code, such as a required action, the later `LOGIN` event does not carry it. When a user enrolls while logging in, both the `CUSTOM_REQUIRED_ACTION` event and the `LOGIN` event after it can carry it.
+:::
+
+## Details
+
+Every event has Keycloak's usual fields: time, realm, client, user and IP address, plus the details `code_id` (the ID of the authentication session, the same for all events of one login) and `username` (as the user typed it, so it can be an email address). The `SEND_VERIFY_EMAIL` events also have these details:
+
+| Detail | Content |
+| --- | --- |
+| `email` | The address the code was sent to |
+| `email_otp_provider` | `KEYCLOAK`, `SENDGRID`, `AWS_SES` or `MAILGUN`. For sent emails, the provider that sent it: `KEYCLOAK` if the SMTP fallback was used. For errors, the configured provider |
+
+The code itself is never recorded. The reason for a failed email is only in the server log.
+
+## Investigating a Login
+
+1. Find the `SEND_VERIFY_EMAIL` event for the user and note its `code_id`
+2. Look for a `LOGIN` event with the same `code_id`
+3. If there is none, the login was not completed
+
+## Enabling Events
+
+1. Navigate to **Realm settings** → **Events** → **User events settings**
+2. Turn on **Save events**
+3. If you have changed the list of saved event types, make sure it includes the types in the table above
+
+Event listeners receive the events even when **Save events** is off.
+
+In simulation mode no email is sent, so sending is not recorded.

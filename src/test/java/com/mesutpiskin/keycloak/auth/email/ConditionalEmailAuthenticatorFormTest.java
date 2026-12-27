@@ -64,6 +64,10 @@ class ConditionalEmailAuthenticatorFormTest {
         // Mock AuthenticationSessionModel
         org.keycloak.sessions.AuthenticationSessionModel session = mock(org.keycloak.sessions.AuthenticationSessionModel.class);
         when(context.getAuthenticationSession()).thenReturn(session);
+        org.keycloak.sessions.RootAuthenticationSessionModel rootSession = mock(org.keycloak.sessions.RootAuthenticationSessionModel.class);
+        when(session.getParentSession()).thenReturn(rootSession);
+        RecordedEvents events = new RecordedEvents(org.keycloak.events.EventType.LOGIN);
+        when(context.getEvent()).thenReturn(events.current);
 
         // Mock KeycloakSession and EmailTemplateProvider
         KeycloakSession keycloakSession = mock(KeycloakSession.class);

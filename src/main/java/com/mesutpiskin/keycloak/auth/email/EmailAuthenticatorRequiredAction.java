@@ -142,7 +142,7 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
                 return;
             }
             resetSetupCode(session);
-            generateAndSendSetupCode(context);
+            generateAndSendSetupCode(context, true);
             return;
         }
 
@@ -161,7 +161,7 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
                 return;
             }
 
-            generateAndSendSetupCode(context);
+            generateAndSendSetupCode(context, false);
             return;
         }
 
@@ -173,9 +173,11 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
         switch (result) {
             case VALID:
                 resetSetupCode(session);
+                EmailOtpEvent.verified(context.getEvent());
                 persistCredentialAndComplete(context, user);
                 break;
             case EXPIRED:
+                EmailOtpEvent.expired(context.getEvent(), session, user);
                 resetSetupCode(session);
                 challengeVerifyForm(context, Messages.EXPIRED_CODE);
                 break;
@@ -183,6 +185,7 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
                 challengeVerifyForm(context, Messages.MISSING_CODE);
                 break;
             case INVALID:
+                EmailOtpEvent.invalid(context.getEvent(), session, user);
                 Map<String, String> configMap = findAuthenticatorConfig(context);
                 int maxAttempts = resolvePositiveInt(configMap, EmailConstants.MAX_ATTEMPTS,
                         EmailConstants.DEFAULT_MAX_ATTEMPTS);
@@ -213,7 +216,7 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
         return EmailAuthenticatorCredentialModel.TYPE_ID;
     }
 
-    private void generateAndSendSetupCode(RequiredActionContext context) {
+    private void generateAndSendSetupCode(RequiredActionContext context, boolean resend) {
         AuthenticationSessionModel session = context.getAuthenticationSession();
         UserModel user = context.getUser();
         KeycloakSession keycloakSession = context.getSession();
@@ -232,6 +235,9 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
             logger.infof("***** SIMULATION MODE ***** Setup verification code for user %s is: %s",
                     user.getUsername(), code);
         } else {
+            EmailProviderType providerType = EmailProviderType.fromString(configMap.getOrDefault(
+                    EmailConstants.EMAIL_PROVIDER_TYPE, EmailConstants.DEFAULT_EMAIL_PROVIDER));
+            EmailProviderType usedProvider;
             try {
                 Map<String, Object> templateData = new HashMap<>();
                 templateData.put("username", user.getUsername());
@@ -246,14 +252,20 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
                         .templateData(templateData)
                         .build();
 
-                sendEmail(message, configMap, keycloakSession, realm, user);
+                usedProvider = sendEmail(message, providerType, configMap, keycloakSession, realm, user);
             } catch (EmailException e) {
                 logger.errorf(e, "Failed to send setup verification email for user %s", user.getId());
+                EmailOtpEvent.sendFailed(context.getEvent(), session, user, providerType);
                 context.challenge(context.form()
                         .setError("email-authenticator-setup-send-error")
                         .createForm(SETUP_TEMPLATE));
                 return;
+            } catch (RuntimeException e) {
+                // e.g. a provider with missing settings: still fails the action, but leaves a trace
+                EmailOtpEvent.sendFailed(context.getEvent(), session, user, providerType);
+                throw e;
             }
+            EmailOtpEvent.sent(context.getEvent(), session, user, usedProvider, resend);
         }
 
         long now = System.currentTimeMillis();
@@ -264,19 +276,17 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
         challengeVerifyForm(context, null);
     }
 
-    private void sendEmail(EmailMessage message, Map<String, String> configMap,
-            KeycloakSession session, RealmModel realm, UserModel user) throws EmailException {
-        String providerTypeStr = configMap.getOrDefault(
-                EmailConstants.EMAIL_PROVIDER_TYPE,
-                EmailConstants.DEFAULT_EMAIL_PROVIDER);
-        EmailProviderType providerType = EmailProviderType.fromString(providerTypeStr);
-
+    /** Sends {@code message} and returns the provider that accepted it. */
+    private EmailProviderType sendEmail(EmailMessage message, EmailProviderType providerType,
+            Map<String, String> configMap, KeycloakSession session, RealmModel realm, UserModel user)
+            throws EmailException {
         try {
             EmailSender emailSender = EmailSenderFactory.createEmailSender(
                     providerType, configMap, session, realm, user);
             emailSender.sendEmail(message);
             logger.infof("Setup verification email sent via %s to %s",
                     emailSender.getProviderName(), user.getEmail());
+            return providerType;
         } catch (EmailException e) {
             boolean fallbackEnabled = EmailSenderFactory.isFallbackEnabled(configMap);
             if (fallbackEnabled && providerType != EmailProviderType.KEYCLOAK) {
@@ -285,6 +295,7 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
                 EmailSender fallbackSender = new KeycloakEmailSender(session, realm, user);
                 fallbackSender.sendEmail(message);
                 logger.infof("Setup verification email sent via fallback Keycloak SMTP to %s", user.getEmail());
+                return EmailProviderType.KEYCLOAK;
             } else {
                 throw e;
             }
