@@ -114,12 +114,14 @@ Keycloak generates and verifies the code. You can change the subject, design and
 |---------|-------------------|-------|
 | Sendery API Key | `senderyApiKey` | Project API key |
 | Sendery Template Key | `senderyTemplateKey` | Published template key, e.g. `login-code` |
-| Use Keycloak Locale for Sendery | `senderyUseUserLocale` | Off by default. Enable to request the user's Keycloak locale. |
+| Use Keycloak Locale for Sendery | `senderyUseUserLocale` | Off by default. Requires realm internationalization. |
 
-Sendery uses the template's default language unless you enable locale selection. Publish each exact language tag that Keycloak can request, such as `fr-CA`. A missing translation returns HTTP 422.
+Sendery uses the template's default language unless both realm internationalization and **Use Keycloak Locale for Sendery** are enabled. Publish each exact language tag Keycloak can request. For example, a request for `fr-CA` fails if only `fr` is published. With SMTP fallback off, the user sees the code form but receives no email.
 
 :::caution Protect verification codes
-Keep the code in the **Verification code** block. Sendery excludes this block from saved live emails. Turn off **Store in email history** on other sensitive blocks. Sandbox previews include the full code for 24 hours and do not send email. Use test accounts only in Sandbox.
+Keep the code in the **Verification code** block. Sendery excludes this block from saved live emails. Turn off **Store in email history** on other sensitive blocks.
+
+Use test accounts only in Sandbox. A Sandbox key or a project in Sandbox mode creates a preview with the full code for 24 hours. No email goes out. Keycloak logs a warning and records the accepted request as sent without triggering SMTP fallback. Disable fallback during testing to prevent SMTP delivery if a request fails.
 :::
 
 [Sendery's API](https://sendery.co/en/docs/send-email) returns HTTP 202 when it queues the message. Check **Email History** for later delivery failures or use the **Message ID** from the email details to [check delivery status](https://sendery.co/en/docs/get-email) with `GET /api/v1/emails/{id}`.
@@ -202,9 +204,13 @@ docker logs keycloak 2>&1 | grep -i "email\|provider\|sendgrid\|ses\|mailgun\|se
 | Symptom | Likely cause | Fix |
 |---------|-------------|-----|
 | HTTP 401 | Invalid or revoked API key | Check the project's API key |
-| HTTP 409 | Template used by a published workflow | Choose a template available for direct API sending |
-| HTTP 422 | Unknown template key or unpublished language | Check the template key and publish the requested language |
-| Queued but no email arrives | Sandbox mode or a later delivery issue | Check the status in **Email History** and confirm both the project and key allow live sending |
+| HTTP 402 | Payment required | Check workspace billing for outstanding payments |
+| HTTP 403 | Workspace or plan restriction | Check that the workspace is active and the plan allows sending and any requested translations |
+| HTTP 409 | A published workflow uses the template, even if paused | Choose a separate template for direct API sending |
+| HTTP 422 | Unknown template, unpublished language, invalid template variables or incomplete sending setup | Check the published template key, exact language tag, variables and sender configuration |
+| HTTP 429 | Project rate limit or workspace email capacity reached | Check for login peaks above 120 requests per minute per project and review remaining email capacity |
+| Sandbox warning | Sandbox API key or project in Sandbox mode | For live delivery, enable live sending and use a live API key |
+| Queued but no email arrives | Delivery issue after acceptance | Check the status in **Email History** |
 
   </TabItem>
   <TabItem value="smtp" label="Keycloak SMTP">

@@ -3,6 +3,7 @@ package com.mesutpiskin.keycloak.auth.email.service.impl;
 import com.mesutpiskin.keycloak.auth.email.model.EmailMessage;
 import com.mesutpiskin.keycloak.auth.email.model.EmailProviderType;
 import com.mesutpiskin.keycloak.auth.email.service.EmailSender;
+import org.jboss.logging.Logger;
 import org.keycloak.email.EmailException;
 import org.keycloak.util.JsonSerialization;
 
@@ -19,6 +20,7 @@ import java.util.Map;
 /** Sends the Keycloak OTP through a published Sendery template. */
 public final class SenderyEmailSender implements EmailSender {
 
+    private static final Logger logger = Logger.getLogger(SenderyEmailSender.class);
     private static final URI ENDPOINT = URI.create("https://sendery.co/api/v1/emails");
     private static final HttpClient CLIENT = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
@@ -76,16 +78,34 @@ public final class SenderyEmailSender implements EmailSender {
                     .POST(HttpRequest.BodyPublishers.ofString(JsonSerialization.writeValueAsString(payload)))
                     .build();
 
-            // Provider errors can contain submitted data. Keep response bodies out of Keycloak logs.
-            int status = httpClient.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
-            if (status != 202 && status != 200) {
-                throw new EmailException("Sendery API returned HTTP " + status);
+            // Discard error bodies because they can contain submitted data.
+            HttpResponse<byte[]> response = httpClient.send(request, info -> isAccepted(info.statusCode())
+                    ? HttpResponse.BodySubscribers.ofByteArray()
+                    : HttpResponse.BodySubscribers.replacing(null));
+            if (!isAccepted(response.statusCode())) {
+                throw new EmailException("Sendery API returned HTTP " + response.statusCode());
             }
+            warnIfSandbox(response.body());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new EmailException("Sendery request interrupted");
         } catch (IOException e) {
             throw new EmailException("Sendery request failed (" + e.getClass().getSimpleName() + ")");
+        }
+    }
+
+    private static boolean isAccepted(int status) {
+        return status == 202 || status == 200;
+    }
+
+    private static void warnIfSandbox(byte[] body) {
+        // Once accepted, never retry via SMTP. That could deliver a test code or duplicate a live email.
+        try {
+            if (JsonSerialization.mapper.readTree(body).hasNonNull("sandbox_url")) {
+                logger.warn("Sendery accepted the email in Sandbox. No email was sent. Check the project and API key.");
+            }
+        } catch (IOException e) {
+            logger.warn("Sendery accepted the email but the delivery mode could not be determined.");
         }
     }
 

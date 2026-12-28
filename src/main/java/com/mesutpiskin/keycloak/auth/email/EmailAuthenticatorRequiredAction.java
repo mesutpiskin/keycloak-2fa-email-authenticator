@@ -305,7 +305,7 @@ public class EmailAuthenticatorRequiredAction implements RequiredActionProvider,
             EmailSender emailSender = EmailSenderFactory.createEmailSender(
                     providerType, configMap, session, realm, user);
             emailSender.sendEmail(message);
-            logger.infof("Setup verification email sent via %s to %s",
+            logger.infof("Setup verification email accepted by %s for %s",
                     emailSender.getProviderName(), user.getEmail());
             return providerType;
         } catch (EmailException e) {

@@ -148,7 +148,8 @@ public abstract class AbstractEmailAuthenticatorFormFactory implements Authentic
                         "Published template key (required for SENDERY). Use the code variable for the verification code.",
                         ProviderConfigProperty.STRING_TYPE, null),
                 new ProviderConfigProperty(EmailConstants.SENDERY_USE_USER_LOCALE, "Use Keycloak Locale for Sendery",
-                        "Use the user's Keycloak language for Sendery. Publish a translation for each supported locale.",
+                        "Use the user's locale when realm internationalization is enabled. "
+                                + "Sendery cannot send if the exact language tag is not published for this template.",
                         ProviderConfigProperty.BOOLEAN_TYPE, "false"),
 
                 new ProviderConfigProperty(EmailConstants.ENABLE_FALLBACK, "Enable Fallback to Keycloak SMTP",

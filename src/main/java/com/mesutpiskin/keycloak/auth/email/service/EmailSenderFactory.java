@@ -67,7 +67,8 @@ public final class EmailSenderFactory {
                 return createMailgunSender(config);
 
             case SENDERY:
-                boolean useLocale = Boolean.parseBoolean(config.get(EmailConstants.SENDERY_USE_USER_LOCALE));
+                boolean useLocale = Boolean.parseBoolean(config.get(EmailConstants.SENDERY_USE_USER_LOCALE))
+                        && realm.isInternationalizationEnabled();
                 return new SenderyEmailSender(config.get(EmailConstants.SENDERY_API_KEY),
                         config.get(EmailConstants.SENDERY_TEMPLATE_KEY),
                         useLocale ? session.getContext().resolveLocale(user) : null);

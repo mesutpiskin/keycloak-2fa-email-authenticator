@@ -19,6 +19,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -37,9 +41,26 @@ class SenderyEmailSenderTest {
             .build();
 
     private void respondWith(int status) throws Exception {
+        respondWith(status, "{\"status\":\"queued\"}");
+    }
+
+    private void respondWith(int status, String body) throws Exception {
         HttpResponse<?> response = mock(HttpResponse.class);
         when(response.statusCode()).thenReturn(status);
+        doReturn(body.getBytes(StandardCharsets.UTF_8)).when(response).body();
         doReturn(response).when(client).send(any(), any());
+    }
+
+    private Handler sendAndCaptureLogs() throws EmailException {
+        Logger logger = Logger.getLogger(SenderyEmailSender.class.getName());
+        Handler handler = mock(Handler.class);
+        logger.addHandler(handler);
+        try {
+            sender.sendEmail(message);
+        } finally {
+            logger.removeHandler(handler);
+        }
+        return handler;
     }
 
     private HttpRequest sentRequest() throws Exception {
@@ -62,7 +83,7 @@ class SenderyEmailSenderTest {
     @Test
     void sendsOnlyOtpDataAndUsesTheTemplateLanguageByDefault() throws Exception {
         respondWith(202);
-        sender.sendEmail(message);
+        verifyNoInteractions(sendAndCaptureLogs());
 
         HttpRequest request = sentRequest();
         assertEquals("POST", request.method());
@@ -82,6 +103,34 @@ class SenderyEmailSenderTest {
         assertEquals("fr-CA", payload(sentRequest()).get("locale"));
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {200, 202})
+    void warnsAboutSandboxWithoutExposingResponseDetailsOrTriggeringFallback(int status) throws Exception {
+        respondWith(status, """
+                {"status":"queued","sandbox_url":"https://example.com/private","extra":"sensitive"}
+                """);
+
+        Handler logs = sendAndCaptureLogs();
+        ArgumentCaptor<LogRecord> warning = ArgumentCaptor.forClass(LogRecord.class);
+        verify(logs).publish(warning.capture());
+        LogRecord record = warning.getValue();
+        assertEquals(Level.WARNING.intValue(), record.getLevel().intValue());
+        assertTrue(record.getMessage().contains("Sandbox"));
+        assertFalse(record.getMessage().contains("example.com"));
+        assertFalse(record.getMessage().contains("sensitive"));
+        assertNull(record.getThrown());
+    }
+
+    @Test
+    void malformedSuccessBodyDoesNotTriggerFallbackOrLeakDetails() throws Exception {
+        respondWith(202, "sensitive response");
+        Handler logs = sendAndCaptureLogs();
+        ArgumentCaptor<LogRecord> warning = ArgumentCaptor.forClass(LogRecord.class);
+        verify(logs).publish(warning.capture());
+        assertFalse(warning.getValue().getMessage().contains("sensitive"));
+        assertNull(warning.getValue().getThrown());
+    }
+
     @Test
     void rejectsInvalidSettingsWithoutExposingTheKey() {
         var error = assertThrows(IllegalArgumentException.class,
@@ -99,9 +148,9 @@ class SenderyEmailSenderTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {302, 401, 403, 409, 422, 429, 500})
+    @ValueSource(ints = {302, 401, 402, 403, 409, 422, 429, 500})
     void reportsOnlyTheStatusToKeycloak(int status) throws Exception {
-        respondWith(status);
+        respondWith(status, "{\"error\":\"sensitive request data\"}");
         var error = assertThrows(EmailException.class, () -> sender.sendEmail(message));
         assertEquals("Sendery API returned HTTP " + status, error.getMessage());
         verify(client).send(any(), any());

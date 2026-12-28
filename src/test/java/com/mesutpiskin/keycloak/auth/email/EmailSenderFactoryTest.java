@@ -38,6 +38,7 @@ class EmailSenderFactoryTest {
 
     @Test
     void createsSenderySenderWithoutResolvingLocaleByDefault() {
+        when(realm.isInternationalizationEnabled()).thenReturn(true);
         EmailSender sender = EmailSenderFactory.createEmailSender(EmailProviderType.fromString("sendery"),
                 Map.of(EmailConstants.SENDERY_API_KEY, "test-key", EmailConstants.SENDERY_TEMPLATE_KEY, "login-code"),
                 session, realm, user);
@@ -49,7 +50,19 @@ class EmailSenderFactoryTest {
     }
 
     @Test
-    void resolvesKeycloakLocaleWhenEnabled() {
+    void usesTemplateLanguageWhenRealmInternationalizationIsDisabled() {
+        when(realm.isInternationalizationEnabled()).thenReturn(false);
+
+        EmailSenderFactory.createEmailSender(EmailProviderType.SENDERY,
+                Map.of(EmailConstants.SENDERY_API_KEY, "test-key", EmailConstants.SENDERY_TEMPLATE_KEY, "login-code",
+                        EmailConstants.SENDERY_USE_USER_LOCALE, "true"), session, realm, user);
+
+        verifyNoInteractions(session);
+    }
+
+    @Test
+    void resolvesKeycloakLocaleWhenBothSettingsAreEnabled() {
+        when(realm.isInternationalizationEnabled()).thenReturn(true);
         KeycloakContext context = mock(KeycloakContext.class);
         when(session.getContext()).thenReturn(context);
         when(context.resolveLocale(user)).thenReturn(Locale.CANADA_FRENCH);
