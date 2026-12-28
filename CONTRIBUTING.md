@@ -78,7 +78,7 @@ This compiles the plugin, runs the unit tests, and builds the provider JAR under
 | ---- | -------- |
 | `src/main/java/.../email` | Authenticators (Email OTP, Conditional, No Enrollment), required action, credential provider and their factories |
 | `src/main/java/.../email/service` | `EmailSender` interface and `EmailSenderFactory` |
-| `src/main/java/.../email/service/impl` | Built-in email senders (Keycloak SMTP, SendGrid, AWS SES, Mailgun) |
+| `src/main/java/.../email/service/impl` | Built-in email senders (Keycloak SMTP, SendGrid, AWS SES, Mailgun, Sendery) |
 | `src/main/resources/theme-resources/templates` | Login page templates and the code email (`html/` and `text/`) |
 | `src/main/resources/theme-resources/messages` | Message bundles (`messages_<locale>.properties`) |
 | `src/main/resources/theme/email-code-theme` | `email-code-theme`, an email theme bundled with the plugin |

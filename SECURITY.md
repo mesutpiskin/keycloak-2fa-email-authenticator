@@ -11,7 +11,7 @@ Releases are published as `<plugin-version>-KC<keycloak-version>`, one JAR per s
 
 We recommend always upgrading to the latest release, using the build that matches your Keycloak version.
 
-Vulnerabilities in Keycloak itself should be reported to the [Keycloak project](https://github.com/keycloak/keycloak/security/policy), and vulnerabilities in an email service (SendGrid, AWS SES, Mailgun) to that vendor.
+Vulnerabilities in Keycloak itself should be reported to the [Keycloak project](https://github.com/keycloak/keycloak/security/policy), and vulnerabilities in an email service (SendGrid, AWS SES, Mailgun, Sendery) to that vendor.
 
 ## Reporting a Vulnerability
 
@@ -49,7 +49,7 @@ Examples of security issues include:
 - Weaknesses in OTP generation, such as predictable codes or insufficient randomness.
 - Circumventing the configured maximum attempts, resend cooldown, or code TTL, or Keycloak's brute force protection, to enable brute forcing.
 - Enrolling the email authenticator for another user, or completing enrollment without proving access to the mailbox.
-- Leaking OTP codes, provider credentials (SendGrid, AWS, Mailgun), or users' full email addresses through logs, error messages, the login pages, or the code email.
+- Leaking OTP codes, provider credentials (SendGrid, AWS, Mailgun, Sendery), or users' full email addresses through logs, error messages, the login pages, or the code email.
 - Cross-site scripting or injection in the plugin's login templates, code email, or messages.
 - Vulnerable dependencies bundled in the released JAR.
 
