@@ -1,9 +1,11 @@
 package com.mesutpiskin.keycloak.auth.email.service;
 
+import com.mesutpiskin.keycloak.auth.email.EmailConstants;
 import com.mesutpiskin.keycloak.auth.email.model.EmailProviderType;
 import com.mesutpiskin.keycloak.auth.email.service.impl.KeycloakEmailSender;
 import com.mesutpiskin.keycloak.auth.email.service.impl.MailgunEmailSender;
 import com.mesutpiskin.keycloak.auth.email.service.impl.SendGridEmailSender;
+import com.mesutpiskin.keycloak.auth.email.service.impl.SenderyEmailSender;
 import org.jboss.logging.Logger;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
@@ -63,6 +65,13 @@ public final class EmailSenderFactory {
 
             case MAILGUN:
                 return createMailgunSender(config);
+
+            case SENDERY:
+                boolean useLocale = Boolean.parseBoolean(config.get(EmailConstants.SENDERY_USE_USER_LOCALE))
+                        && realm.isInternationalizationEnabled();
+                return new SenderyEmailSender(config.get(EmailConstants.SENDERY_API_KEY),
+                        config.get(EmailConstants.SENDERY_TEMPLATE_KEY),
+                        useLocale ? session.getContext().resolveLocale(user) : null);
 
             case KEYCLOAK:
             default:

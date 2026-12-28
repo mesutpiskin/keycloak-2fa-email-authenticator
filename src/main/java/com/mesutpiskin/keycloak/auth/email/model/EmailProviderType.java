@@ -37,7 +37,10 @@ public enum EmailProviderType {
      * Mailgun email service provider using Mailgun's REST API.
      * Requires Mailgun API key and domain configuration.
      */
-    MAILGUN("Mailgun");
+    MAILGUN("Mailgun"),
+
+    /** Sendery delivers codes using a published email template. */
+    SENDERY("Sendery");
 
     private final String displayName;
 

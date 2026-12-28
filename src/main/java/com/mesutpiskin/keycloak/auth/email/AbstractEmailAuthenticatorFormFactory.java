@@ -92,7 +92,7 @@ public abstract class AbstractEmailAuthenticatorFormFactory implements Authentic
                 new ProviderConfigProperty(EmailConstants.EMAIL_PROVIDER_TYPE, "Email Provider",
                         "Select the email service provider to use for sending verification codes.",
                         ProviderConfigProperty.LIST_TYPE, EmailConstants.DEFAULT_EMAIL_PROVIDER,
-                        List.of("KEYCLOAK", "SENDGRID", "AWS_SES", "MAILGUN").toArray(new String[0])),
+                        List.of("KEYCLOAK", "SENDGRID", "AWS_SES", "MAILGUN", "SENDERY").toArray(new String[0])),
 
                 // SendGrid configuration
                 new ProviderConfigProperty(EmailConstants.SENDGRID_API_KEY, "SendGrid API Key",
@@ -139,6 +139,18 @@ public abstract class AbstractEmailAuthenticatorFormFactory implements Authentic
                         "Mailgun API region: US (default) or EU. Use EU if your Mailgun account is on the EU region.",
                         ProviderConfigProperty.LIST_TYPE, EmailConstants.DEFAULT_MAILGUN_REGION,
                         new String[]{"US", "EU"}),
+
+                // Sendery configuration
+                new ProviderConfigProperty(EmailConstants.SENDERY_API_KEY, "Sendery API Key",
+                        "Project API key (required when Email Provider is set to SENDERY).",
+                        ProviderConfigProperty.PASSWORD, null, true),
+                new ProviderConfigProperty(EmailConstants.SENDERY_TEMPLATE_KEY, "Sendery Template Key",
+                        "Published template key (required for SENDERY). Use the code variable for the verification code.",
+                        ProviderConfigProperty.STRING_TYPE, null),
+                new ProviderConfigProperty(EmailConstants.SENDERY_USE_USER_LOCALE, "Use Keycloak Locale for Sendery",
+                        "Use the user's locale when realm internationalization is enabled. "
+                                + "Sendery cannot send if the exact language tag is not published for this template.",
+                        ProviderConfigProperty.BOOLEAN_TYPE, "false"),
 
                 new ProviderConfigProperty(EmailConstants.ENABLE_FALLBACK, "Enable Fallback to Keycloak SMTP",
                         "If enabled, falls back to Keycloak SMTP when the primary provider fails.",

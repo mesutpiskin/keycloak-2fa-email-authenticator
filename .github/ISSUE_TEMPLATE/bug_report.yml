@@ -87,6 +87,7 @@ body:
         - SendGrid
         - AWS SES
         - Mailgun
+        - Sendery
         - Not provider specific
     validations:
       required: true

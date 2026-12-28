@@ -552,7 +552,7 @@ public abstract class AbstractEmailAuthenticatorForm extends AbstractUsernameFor
             com.mesutpiskin.keycloak.auth.email.service.EmailSender emailSender = com.mesutpiskin.keycloak.auth.email.service.EmailSenderFactory
                     .createEmailSender(providerType, configMap, session, realm, user);
             emailSender.sendEmail(message);
-            logger.infof("Email sent successfully via %s to %s",
+            logger.infof("Email accepted by %s for %s",
                     emailSender.getProviderName(), user.getEmail());
             return providerType;
         } catch (EmailException e) {
