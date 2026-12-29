@@ -45,9 +45,16 @@ implementation 'io.github.mesutpiskin:keycloak-2fa-email-authenticator:26.3.0-KC
 
 ### Sendery
 
-1. In Sendery, publish a template with a **Verification code** block set to `code`. Keycloak also supplies `username` and `ttl` (seconds).
-2. In the Email OTP settings, select `SENDERY` and enter the project's live API key (`senderyApiKey`) and template key (`senderyTemplateKey`).
-3. If realm internationalization is enabled, publish each exact language tag before enabling **Use Keycloak Locale for Sendery** (`senderyUseUserLocale`). Otherwise, Sendery uses the template's default language.
+1. Sign up at [sendery.co](https://sendery.co/)
+2. In Sendery, configure your sender and enable live sending for the project.
+3. Create a template for direct API sending. Add a **Verification code** block and set **Verification code variable** to `code`. You can also use `{{ username }}` and `{{ ttl }}` (the code lifetime in seconds). You can change the subject, design and translations in Sendery without redeploying a Keycloak theme.
+4. In Keycloak, select `SENDERY` as the **Email Provider** and save these settings.
+
+| Setting | Configuration key | Value |
+|---------|-------------------|-------|
+| Sendery API Key | `senderyApiKey` | Project API key |
+| Sendery Template Key | `senderyTemplateKey` | Published template key, e.g. `login-code` |
+| Use Keycloak Locale for Sendery | `senderyUseUserLocale` | Off by default. Requires realm internationalization and a published translation for each exact language tag. |
 
 Live delivery requires a live API key and live sending enabled on the project. When Sendery accepts a Sandbox request, Keycloak logs a warning and skips SMTP fallback.
 

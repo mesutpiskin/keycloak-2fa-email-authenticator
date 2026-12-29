@@ -103,11 +103,9 @@ Enable Fallback to Keycloak SMTP: true  (recommended)
 
 ### Sendery Setup
 
-Keycloak generates and verifies the code. You can change the subject, design and translations in Sendery without redeploying a Keycloak theme.
-
-1. In Sendery, configure your sender and enable live sending for the project.
-2. Create a template for direct API sending. Add a **Verification code** block and set **Verification code variable** to `code`. You can also use `{{ username }}` and `{{ ttl }}` (the code lifetime in seconds).
-3. Publish the template. Copy its key and create a live API key in the same project.
+1. Sign up at [sendery.co](https://sendery.co/)
+2. In Sendery, configure your sender and enable live sending for the project.
+3. Create a template for direct API sending. Add a **Verification code** block and set **Verification code variable** to `code`. You can also use `{{ username }}` and `{{ ttl }}` (the code lifetime in seconds). You can change the subject, design and translations in Sendery without redeploying a Keycloak theme.
 4. In Keycloak, select `SENDERY` as the **Email Provider** and save these settings.
 
 | Setting | Configuration key | Value |
